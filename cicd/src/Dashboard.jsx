@@ -19,7 +19,8 @@ import AccountTreeIcon from '@mui/icons-material/AccountTreeOutlined';
 import HistoryIcon from '@mui/icons-material/History';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunchOutlined';
 import SaveIcon from '@mui/icons-material/SaveOutlined';
-
+import UserGuide from './UserGuide';
+import SchoolIcon from '@mui/icons-material/SchoolRounded';
 import WebsiteEditor from './WebsiteEditor';
 import { validate } from './utils/validateWebsite';
 import DeploymentMonitor from './DeploymentMonitor';
@@ -65,7 +66,7 @@ function readSession() {
 export default function Dashboard() {
   const [user, setUser] = useState(readSession);
   const [section, setSection] = useState(0);
-
+  const [guideRequest, setGuideRequest] = useState(0);
   const [draft, setDraft] = useState(DEFAULT_DRAFT);
   const [savedDraft, setSavedDraft] = useState(null);
 
@@ -344,6 +345,14 @@ export default function Dashboard() {
           ))}
 
           <Button
+            startIcon={<SchoolIcon />}
+            onClick={() => setGuideRequest(v => v + 1)}
+            sx={{ justifyContent: 'flex-start', color: '#93c5fd', textTransform: 'none' }}
+          >
+            User Guide
+          </Button>
+
+          <Button
             startIcon={<LogoutIcon />}
             onClick={logout}
             sx={{
@@ -528,6 +537,13 @@ export default function Dashboard() {
           onUnauthorized={logout}
         />
       </Box>
+
+      <UserGuide
+        key={user.id || user.email}
+        userId={user.id || user.email}
+        openRequest={guideRequest}
+        onNavigate={setSection}
+      />
     </Box>
   );
 }

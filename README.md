@@ -1,83 +1,136 @@
-﻿# CI/CD Pipeline Project — React + Node + PostgreSQL on AWS
+﻿
+<div align="center">
 
-An end-to-end CI/CD pipeline that automatically tests, builds, containerizes, and deploys a full-stack web application every time code is pushed to GitHub — no manual steps required.
+# 🚀 PipelineLab
 
-## What this project demonstrates
+### Build. Deploy. Learn.
 
-- Setting up and configuring Jenkins for automated builds
-- Integrating static code analysis (SonarQube) as a quality gate
-- Containerizing a frontend, backend, and database with Docker
-- Publishing images to Docker Hub
-- Automated remote deployment to a cloud server via SSH
-- Provisioning and configuring AWS EC2 infrastructure from scratch
+An interactive CI/CD playground that transforms website creation
+into a real-world DevOps experience.
 
-## Architecture
+![Version](https://img.shields.io/badge/Version-2.0-blue?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Live-success?style=for-the-badge)
 
-```
-Developer                 GitHub               Jenkins (EC2)            SonarQube (EC2)         Docker Hub          Docker Server (EC2)
-    │                        │                       │                        │                     │                      │
-    │  git push               │                       │                        │                     │                      │
-    ├───────────────────────►│                       │                        │                     │                      │
-    │                        │  webhook trigger       │                        │                     │                      │
-    │                        ├──────────────────────►│                       │                     │                      │
-    │                        │                       │  checkout, build       │                     │                      │
-    │                        │                       │  frontend + backend    │                     │                      │
-    │                        │                       ├───────────────────────►│                     │                      │
-    │                        │                       │  quality analysis      │                     │                      │
-    │                        │                       │◄───────────────────────┤                     │                      │
-    │                        │                       │  docker build + push   │                     │                      │
-    │                        │                       ├─────────────────────────────────────────────►│                      │
-    │                        │                       │  ssh deploy (pull + run)                     │                      │
-    │                        │                       ├───────────────────────────────────────────────────────────────────►│
-    │                        │                       │                        │                     │            Live site │
-```
+[![Live Demo](https://img.shields.io/badge/Launch-PipelineLab-2563EB?style=for-the-badge&logo=rocket)](https://pipelinelab.duckdns.org)
 
-## Tech stack
-
-| Layer | Technology |
-|---|---|
-| Frontend | React + Vite, served via Nginx |
-| Backend | Node.js + Express, JWT auth |
-| Database | PostgreSQL |
-| CI/CD | Jenkins (declarative pipeline) |
-| Code Quality | SonarQube |
-| Containerization | Docker, Docker Hub |
-| Infrastructure | AWS EC2 (Ubuntu), 3 dedicated instances |
-
-## Infrastructure layout
-
-Three separate EC2 instances, each with a single responsibility:
-
-| Instance | Purpose |
-|---|---|
-| `jenkins-server` | Runs Jenkins; builds, tests, and triggers deployment |
-| `sonarqube-server` | Runs SonarQube; performs static code analysis |
-| `docker-server` | Runs the live application — frontend, backend, and database containers |
-
-## Pipeline stages
-
-1. **Checkout** — pulls the latest code from GitHub (triggered automatically via webhook on every push)
-2. **Install & Build Frontend** — `npm install` + `npm run build` (Vite production build)
-3. **Install Backend Dependencies** — `npm install` for the Express API
-4. **Code Quality Analysis** — SonarQube scans the codebase for bugs, code smells, and vulnerabilities; results published to a live dashboard
-5. **Build & Push Docker Images** — builds frontend (multi-stage: Node → Nginx) and backend images, pushes both to Docker Hub
-6. **Deploy** — SSHes into the Docker server, pulls the newest images, and restarts the running containers with zero manual intervention
-
-## Key engineering decisions
-
-- **Multi-stage Docker builds** for the frontend — the build environment (Node, npm, dependencies) is discarded after producing the static files, leaving a lean final image that only contains Nginx + the built app.
-- **Isolated database container** — Postgres runs as its own persistent container and is never touched by the deploy step, so application deployments don't risk data loss.
-- **Docker user-defined network** — all containers communicate over a private `cicd-network`, addressing each other by container name rather than exposed IPs or ports.
-- **Secrets kept out of version control** — environment variables (DB credentials, JWT secret) are excluded via `.gitignore` and provided directly on the target server via `--env-file`, never committed to the repository.
-
-## What I'd improve next
-
-- Move to `docker-compose` for local development to reduce manual container orchestration
-- Add automated tests (unit/integration) as a pipeline stage before the Docker build
-- Introduce a staging environment separate from production
-- Add health-check endpoints and basic monitoring/alerting on the deployed containers
-- Use Jenkins credential rotation and short-lived Docker Hub access tokens
+</div>
 
 ---
 
-Built as a hands-on learning project to understand real-world CI/CD practices, covering everything from Linux server administration to container networking to deployment automation.
+## 💡 About
+
+PipelineLab is a full-stack, cloud-hosted platform that allows users
+to build, customize and deploy their own websites through a real
+automated CI/CD pipeline.
+
+Create a website, click **Save & Deploy**, watch the pipeline execute,
+and receive your own public website URL.
+
+## ✨ Features
+
+- 🎨 Drag-and-drop visual website builder
+- 💻 HTML & CSS code editor
+- 👤 Personal accounts and website workspaces
+- 🔄 Automated GitHub commits and Jenkins builds
+- 📊 Live pipeline monitoring and deployment history
+- ☁️ Automated Oracle Cloud publishing
+- 🔗 Personal HTTPS website URLs
+- 🚀 View Live Website and Copy URL
+
+## 🛠️ Tech Stack
+
+<div align="center">
+
+![React](https://skillicons.dev/icons?i=react,vite,materialui,nodejs,express,postgres)
+
+![DevOps](https://skillicons.dev/icons?i=git,github,jenkins,docker,nginx,linux)
+
+![SonarQube](https://img.shields.io/badge/SonarQube-Code_Quality-4E9BCD?style=for-the-badge&logo=sonarqube)
+![Oracle](https://img.shields.io/badge/Oracle-Cloud-F80000?style=for-the-badge&logo=oracle)
+![GrapesJS](https://img.shields.io/badge/GrapesJS-Visual_Editor-9333EA?style=for-the-badge)
+![Monaco](https://img.shields.io/badge/Monaco-Code_Editor-007ACC?style=for-the-badge)
+
+</div>
+
+## ⚙️ How It Works
+
+```mermaid
+graph TD
+    A[🎨 Create Website] --> B[💾 Save & Deploy]
+    B --> C[GitHub Commit]
+    C --> D[Jenkins Pipeline]
+    D --> E[Validate & Package]
+    E --> F[Oracle Cloud]
+    F --> G[🌐 Live Website]
+```
+
+## 🔄 Application CI/CD Pipeline
+
+```mermaid
+graph TD
+    A[GitHub Push] --> B[Jenkins]
+    B --> C[Build & Test]
+    C --> D[SonarQube]
+    D --> E[Docker Build]
+    E --> F[Docker Hub]
+    F --> G[Oracle Cloud]
+    G --> H[Health Check]
+```
+
+## 📸 Screenshots
+
+### Website Editor
+
+![Website Editor](docs/screenshots/visual-editor.png)
+
+### Live CI/CD Pipeline
+
+![Pipeline](docs/screenshots/pipeline.png)
+
+### Cloud Publishing
+
+![Cloud Publishing](docs/screenshots/cloud-publishing.png)
+
+### Deployment History
+
+![Deployment History](docs/screenshots/deployments.png)
+
+## 🌐 Live Demo
+
+| Service | Link |
+|---|---|
+| PipelineLab | [Launch Application](https://pipelinelab.duckdns.org) |
+| Example Website | [View Published Website](https://pipelinelab-sites.duckdns.org/user-3/) |
+
+> New deployments require the Jenkins instance and deployment
+> worker to be online. Published websites remain accessible
+> independently.
+
+## 🧪 Project Status
+
+- 10 passing automated authentication tests
+- SonarQube demonstration quality gate
+- Multi-user workspace testing
+- Successful cloud publishing
+
+Built as an educational DevOps project. Expanded automated
+testing and deployment rollback are future improvements.
+
+## 👨‍💻 Developer
+
+**Ashen Kavisha**
+
+Data Science Undergraduate | Full-Stack Developer
+
+[![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github)](https://github.com/AshenKavisha)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin)](https://linkedin.com/in/ashen-kavisha-lakshan)
+
+---
+
+<div align="center">
+
+⭐ Star this repository if you find it interesting!
+
+**PipelineLab — Build. Deploy. Learn.**
+
+</div>
