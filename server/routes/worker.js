@@ -17,7 +17,6 @@ const terminalStatuses = [
     'trigger_failed'
 ];
 
-// Claim the next available deployment
 router.post('/claim', async (req, res) => {
     const { workerId } = req.body || {};
 
@@ -33,26 +32,17 @@ router.post('/claim', async (req, res) => {
     try {
         const claimToken = crypto.randomUUID();
 
-        await pool.query(`
-    UPDATE deployments
-    SET error_message =
-        'Worker connection interrupted. Manual reconciliation required.',
-        updated_at = NOW()
-    WHERE status IN ('committed', 'queued', 'running')
-      AND claim_token IS NOT NULL
-      AND lease_expires_at <= NOW()
-      AND error_message IS DISTINCT FROM
-          'Worker connection interrupted. Manual reconciliation required.'
-`);
-
         const { rows } = await pool.query(
             `WITH next_job AS (
-                SELECT id
+                SELECT id, (claim_token IS NOT NULL) AS was_claimed
                 FROM deployments
-                WHERE status = 'committed'
-                  AND commit_sha IS NOT NULL
-                  AND claim_token IS NULL
-                ORDER BY created_at, id
+                WHERE commit_sha IS NOT NULL
+                  AND (
+                    (status = 'committed' AND claim_token IS NULL)
+                    OR (status IN ('committed', 'queued', 'running')
+                        AND lease_expires_at <= NOW())
+                  )
+                ORDER BY (claim_token IS NULL), created_at, id
                 FOR UPDATE SKIP LOCKED
                 LIMIT 1
             )
@@ -68,7 +58,11 @@ router.post('/claim', async (req, res) => {
             RETURNING d.id,
                       d.user_id,
                       d.commit_sha,
-                      d.claim_token`,
+                      d.claim_token,
+                      d.status,
+                      d.queue_id,
+                      d.build_number,
+                      next_job.was_claimed AS recovering`,
             [workerId, claimToken]
         );
 
@@ -85,7 +79,6 @@ router.post('/claim', async (req, res) => {
     }
 });
 
-// Renew an active deployment lease
 router.post('/:id/heartbeat', async (req, res) => {
     const { claimToken } = req.body || {};
 
@@ -96,7 +89,6 @@ router.post('/:id/heartbeat', async (req, res) => {
                  NOW() + INTERVAL '2 minutes'
              WHERE id = $1
                AND claim_token = $2
-               AND lease_expires_at > NOW()
                AND status IN (
                    'committed', 'queued', 'running'
                )`,
@@ -118,7 +110,6 @@ router.post('/:id/heartbeat', async (req, res) => {
     }
 });
 
-// Update deployment progress
 router.post('/:id/status', async (req, res) => {
     const {
         claimToken,
@@ -173,7 +164,6 @@ router.post('/:id/status', async (req, res) => {
                  END
              WHERE id = $1
                AND claim_token = $2
-               AND lease_expires_at > NOW()
                AND status IN (
                    'committed', 'queued', 'running'
                )`,

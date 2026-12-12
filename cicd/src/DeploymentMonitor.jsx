@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Box, Button, Chip, CircularProgress, Paper, Stack, Typography, Table, TableBody, TableCell, TableHead, TableRow, TableContainer } from '@mui/material';
 
 const API = import.meta.env.VITE_API_URL || '/api';
-const panel = { p: 3, bgcolor: '#111827', color: '#e2e8f0', mb: 3 };
+const panel = { p: { xs: 2, md: 3 }, border: '1px solid #263247', borderRadius: 3, bgcolor: '#111827', color: '#e2e8f0', mb: 3 };
 const cell = { color: '#cbd5e1', borderColor: '#263247' };
 function Status({ value }) {
   const status = String(value || 'unknown').toLowerCase();
@@ -16,12 +16,13 @@ async function request(path, signal) {
   if (!response.ok) throw new Error(`Deployment API returned ${response.status}.`);
   return response.json();
 }
-export default function DeploymentMonitor({ visible, showPipeline, showHistory, selectedId, onSelect, onOpenPipeline, onUnauthorized }) {
+export default function DeploymentMonitor({ userId, visible, showPipeline, showHistory, selectedId, onSelect, onOpenPipeline, onUnauthorized }) {
   const [rows, setRows] = useState([]);
   const [detail, setDetail] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
+  const [copyResult, setCopyResult] = useState(null);
   useEffect(() => {
     if (!visible) return;
     const controller = new AbortController();
@@ -58,6 +59,20 @@ export default function DeploymentMonitor({ visible, showPipeline, showHistory, 
   const current = selectedId ?? rows[0]?.id;
   const active = detail?.deployment?.id === current ? detail : null;
   const build = active?.deployment;
+  const published = build?.status === 'success' && active?.stagesAvailable &&
+    active.stages.some(stage => stage.name === 'Publish to Oracle Cloud' && stage.status === 'SUCCESS');
+  const liveUrl = published && /^[1-9][0-9]{0,17}$/.test(String(userId))
+    ? `https://pipelinelab-sites.duckdns.org/user-${userId}/` : null;
+  const elapsed = build?.finished_at && build?.created_at
+    ? (Date.parse(build.finished_at) - Date.parse(build.created_at)) / 1000 : null;
+  async function copyUrl() {
+    try {
+      await navigator.clipboard.writeText(liveUrl);
+      setCopyResult({ id: build.id, ok: true });
+    } catch {
+      setCopyResult({ id: build.id, ok: false });
+    }
+  }
   return <Stack spacing={2}>
     {error && <Alert severity="warning">Live refresh failed: {error} Previously loaded data may be stale.</Alert>}
     {showPipeline && <Paper sx={panel}>
@@ -71,6 +86,7 @@ export default function DeploymentMonitor({ visible, showPipeline, showHistory, 
         <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>Commit: {build.commit_sha || 'Pending'}</Typography>
         <Typography variant="body2">Queue ID: {build.queue_id ?? '—'} · Started: {date(build.created_at)}</Typography>
         <Typography variant="body2">Finished: {date(build.finished_at)}</Typography>
+        {Number.isFinite(elapsed) && elapsed >= 0 && <Typography variant="body2">Total deployment duration: {elapsed.toFixed(1)} s</Typography>}
         {build.error_message && <Alert severity="warning">{build.error_message}</Alert>}
         <Box sx={{ border: '1px solid #263247', borderRadius: 2, p: 2 }}>
           <Stack spacing={2}>
@@ -79,7 +95,16 @@ export default function DeploymentMonitor({ visible, showPipeline, showHistory, 
             {active.stagesAvailable ? active.stages.map((stage, i) => <Stack key={`${stage.name}-${i}`} direction="row" justifyContent="space-between" alignItems="center" gap={1}><Box><Typography>{stage.name}</Typography>{Number.isFinite(stage.durationMillis) && <Typography variant="caption" color="#94a3b8">{(stage.durationMillis / 1000).toFixed(1)} s</Typography>}</Box><Status value={stage.status}/></Stack>) : <Typography variant="body2" color="#94a3b8">Jenkins stage details are not available yet.</Typography>}
           </Stack>
         </Box>
-        <Alert severity="info">Build success means website artifacts were generated. Public website publishing is not implemented yet.</Alert>
+        {liveUrl ? <Box sx={{ border: '1px solid #166534', borderRadius: 2, p: 2 }}>
+          <Alert severity="success">Cloud publishing completed successfully.</Alert>
+          <Typography variant="body2" sx={{ my: 2, overflowWrap: 'anywhere' }}>{liveUrl}</Typography>
+          <Stack direction="row" gap={1} flexWrap="wrap">
+            <Button variant="contained" color="success" href={liveUrl} target="_blank" rel="noopener noreferrer">View Live Website</Button>
+            <Button variant="outlined" onClick={() => { void copyUrl(); }}>Copy URL</Button>
+          </Stack>
+          {copyResult?.id === build.id && <Typography variant="caption" color={copyResult.ok ? '#4ade80' : '#fca5a5'}>{copyResult.ok ? 'URL copied.' : 'Copy failed. Select the URL above to copy manually.'}</Typography>}
+          <Typography variant="caption" color="#94a3b8" sx={{ display: 'block', mt: 1 }}>This URL opens the current published version, not a historical snapshot.</Typography>
+        </Box> : build.status === 'success' ? <Alert severity="info">Build completed. Cloud publishing has not been confirmed for this deployment.</Alert> : null}
       </Stack>}
     </Paper>}
     {showHistory && <Paper sx={panel}>

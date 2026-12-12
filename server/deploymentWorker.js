@@ -36,7 +36,7 @@ if (
 const sleep = ms =>
     new Promise(resolve => setTimeout(resolve, ms));
 
-async function request(path, body) {
+async function requestOnce(path, body) {
     const response = await fetch(
         `${API_URL.replace(/(?<!\/)\/+$/, '')}${path}`,
         {
@@ -63,6 +63,32 @@ async function request(path, body) {
     return response.json();
 }
 
+async function request(path, body) {
+    for (let attempt = 0; ; attempt++) {
+        try {
+            return await requestOnce(path, body);
+        } catch (error) {
+            if (
+                (
+                    error.status &&
+                    error.status < 500 &&
+                    error.status !== 429
+                ) ||
+                attempt >= 11 ||
+                path === '/claim'
+            ) {
+                throw error;
+            }
+
+            console.warn(
+                `Worker API unavailable; retrying in 5 seconds (${attempt + 1}/11).`
+            );
+
+            await sleep(POLL_INTERVAL);
+        }
+    }
+}
+
 async function updateStatus(job, status, details = {}) {
     return request(`/${job.id}/status`, {
         claimToken: job.claim_token,
@@ -80,35 +106,51 @@ async function heartbeat(job) {
 async function processDeployment(job) {
     console.log(`Processing deployment #${job.id}`);
 
-    let queueId = null;
-    let buildNumber = null;
+    let queueId = job.queue_id
+        ? Number(job.queue_id)
+        : null;
+
+    let buildNumber = job.build_number
+        ? Number(job.build_number)
+        : null;
 
     try {
         await heartbeat(job);
 
-        // Trigger Jenkins only once.
-        const build = await triggerBuild(
-    job.commit_sha,
-    job.user_id,
-    'prod'
-);
+        // Never repeat a trigger whose outcome may be uncertain.
+        if (!queueId && !buildNumber) {
+            if (job.recovering) {
+                await updateStatus(job, 'unknown', {
+                    errorMessage:
+                        'Interrupted before Jenkins queue ID was recorded. Check Jenkins before retrying.'
+                });
 
-        queueId = build.queueId;
+                return;
+            }
 
-        if (!queueId) {
-            throw new Error(
-                'Jenkins queue ID could not be determined.'
+            const build = await triggerBuild(
+                job.commit_sha,
+                job.user_id,
+                'prod'
             );
-        }
 
-        await updateStatus(job, 'queued', {
-            queueId
-        });
+            queueId = build.queueId;
+
+            if (!queueId) {
+                throw new Error(
+                    'Jenkins queue ID could not be determined.'
+                );
+            }
+
+            await updateStatus(job, 'queued', {
+                queueId
+            });
+        }
 
         console.log(`Jenkins queue ID: ${queueId}`);
 
         // Wait for Jenkins to assign a build number.
-        while (!buildNumber) {
+        while (!buildNumber && !stopping) {
             await heartbeat(job);
 
             try {
@@ -142,6 +184,8 @@ async function processDeployment(job) {
             }
         }
 
+        if (stopping) return;
+
         console.log(`Jenkins build #${buildNumber}`);
 
         await updateStatus(job, 'running', {
@@ -150,7 +194,7 @@ async function processDeployment(job) {
         });
 
         // Monitor Jenkins until the build finishes.
-        while (true) {
+        while (!stopping) {
             await heartbeat(job);
 
             const build = await getBuildStatus(buildNumber);
@@ -209,18 +253,19 @@ async function processDeployment(job) {
             `Deployment #${job.id}: ${error.message}`
         );
 
-        // Do not retry an uncertain Jenkins trigger.
-        try {
-            await updateStatus(job, 'unknown', {
-                queueId,
-                buildNumber,
-                errorMessage:
-                    'Deployment requires reconciliation.'
-            });
-        } catch {
-            console.error(
-                'Unable to report deployment status.'
-            );
+        // Known builds remain recoverable after lease expiry.
+        // Unknown triggers are never submitted again automatically.
+        if (!queueId && !buildNumber && !job.recovering) {
+            try {
+                await updateStatus(job, 'unknown', {
+                    errorMessage:
+                        'Jenkins trigger outcome uncertain. Check Jenkins before retrying.'
+                });
+            } catch {
+                console.error(
+                    'Unable to report deployment status.'
+                );
+            }
         }
     }
 }
@@ -229,7 +274,7 @@ let stopping = false;
 
 process.on('SIGINT', () => {
     stopping = true;
-    console.log('Worker stopping after current deployment.');
+    console.log('Worker stopping safely.');
 });
 
 process.on('SIGTERM', () => {
@@ -249,7 +294,7 @@ async function startWorker() {
                 workerId: WORKER_ID
             });
 
-            if (result.deployment) {
+            if (result.deployment && !stopping) {
                 await processDeployment(result.deployment);
             }
 

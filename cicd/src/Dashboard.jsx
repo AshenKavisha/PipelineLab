@@ -299,6 +299,10 @@ export default function Dashboard() {
           width: { xs: '100%', md: 240 },
           flexShrink: 0,
           bgcolor: '#111827',
+          position: { md: 'sticky' },
+          top: 0,
+          alignSelf: 'flex-start',
+          minHeight: { md: '100vh' },
           p: 3,
           borderRight: '1px solid #263247',
         }}
@@ -315,7 +319,7 @@ export default function Dashboard() {
           variant="caption"
           color="#94a3b8"
         >
-          CI/CD learning workspace
+          CI/CD learning workspace · v2.0
         </Typography>
 
         <Stack spacing={1} sx={{ mt: 4 }}>
@@ -397,7 +401,9 @@ export default function Dashboard() {
         {(section === 0 || section === 1) && (
           <Paper
             sx={{
-              p: 3,
+              p: { xs: 2, md: 3 },
+              border: '1px solid #263247',
+              borderRadius: 3,
               bgcolor: '#111827',
               color: '#e2e8f0',
               mb: 3,
@@ -414,6 +420,7 @@ export default function Dashboard() {
                 Website workspace
               </Typography>
 
+              <Stack direction="row" gap={1} flexWrap="wrap">
               <Button
                 variant="contained"
                 color="success"
@@ -441,6 +448,7 @@ export default function Dashboard() {
               >
                 {deploying ? 'Requesting build...' : 'Save & Deploy'}
               </Button>
+              </Stack>
             </Stack>
 
             {lastSaved && (
@@ -467,7 +475,7 @@ export default function Dashboard() {
             )}
 
             {deployment && (
-              <Alert severity={deployment.status === 'queued' ? 'info' : 'warning'} sx={{ mt: 2 }}>
+              <Alert severity={['queued', 'committed', 'pending'].includes(deployment.status) ? 'info' : 'warning'} sx={{ mt: 2 }}>
                 {deployment.message}
                 <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
                   Commit: {deployment.commitSha}
@@ -475,7 +483,7 @@ export default function Dashboard() {
                 <Typography variant="body2">
                   Queue ID: {deployment.queueId ?? 'Not available'}
                 </Typography>
-                This is not a live website deployment yet.
+                Track the publishing result in the Pipeline section.
               </Alert>
             )}
 
@@ -513,6 +521,7 @@ export default function Dashboard() {
           visible={section !== 1}
           showPipeline={section === 0 || section === 2}
           showHistory={section === 0 || section === 3}
+          userId={user.id}
           selectedId={selectedId}
           onSelect={setSelectedId}
           onOpenPipeline={() => setSection(2)}

@@ -1,4 +1,3 @@
-
 function getConfig() {
   const config = {
     url: process.env.JENKINS_URL,
@@ -19,7 +18,7 @@ function getConfig() {
   return config;
 }
 
-async function jenkinsRequest(path, options = {}) {
+async function jenkinsRequestOnce(path, options = {}) {
   const config = getConfig();
 
   const auth = Buffer.from(
@@ -51,6 +50,32 @@ async function jenkinsRequest(path, options = {}) {
   return response;
 }
 
+async function jenkinsRequest(path, options = {}) {
+  const isRead = !options.method || options.method === 'GET';
+
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await jenkinsRequestOnce(path, options);
+    } catch (error) {
+      if (
+        !isRead ||
+        attempt >= 2 ||
+        (
+          error.status &&
+          error.status < 500 &&
+          error.status !== 429
+        )
+      ) {
+        throw error;
+      }
+
+      await new Promise(resolve =>
+        setTimeout(resolve, 5000)
+      );
+    }
+  }
+}
+
 async function triggerBuild(
   commitSha,
   userId,
@@ -59,6 +84,7 @@ async function triggerBuild(
   if (!['dev', 'prod'].includes(environment)) {
     throw new Error('Invalid deployment environment.');
   }
+
   if (!/^[a-f0-9]{40}$/i.test(commitSha)) {
     throw new Error('Invalid Git commit SHA.');
   }
@@ -70,10 +96,10 @@ async function triggerBuild(
   const { job } = getConfig();
 
   const params = new URLSearchParams({
-  COMMIT_SHA: commitSha,
-  USER_ID: String(userId),
-  TARGET_ENV: environment,
-});
+    COMMIT_SHA: commitSha,
+    USER_ID: String(userId),
+    TARGET_ENV: environment,
+  });
 
   const response = await jenkinsRequest(
     `/job/${encodeURIComponent(job)}/buildWithParameters`,
@@ -159,4 +185,3 @@ module.exports = {
   getQueueStatus,
   getBuildStatus,
 };
-
