@@ -123,7 +123,7 @@ testing and deployment rollback are future improvements.
 Data Science Undergraduate | Full-Stack Developer
 
 [![GitHub](https://img.shields.io/badge/GitHub-181717?style=for-the-badge&logo=github)](https://github.com/AshenKavisha)
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin)](https://linkedin.com/in/ashen-kavisha-lakshan)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-0077B5?style=for-the-badge&logo=linkedin)](https://linkedin.com/in/ashen-kavisha)
 
 ---
 
