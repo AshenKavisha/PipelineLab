@@ -76,6 +76,8 @@ const logoUrls = {
     'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/github/github-original.svg',
   jenkins:
     'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/jenkins/jenkins-original.svg',
+  sonarqube:
+    'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/sonarqube/sonarqube-original.svg',
   oracle:
     'https://cdn.jsdelivr.net/gh/devicons/devicon@latest/icons/oracle/oracle-original.svg',
 };
@@ -83,6 +85,8 @@ const logoUrls = {
 const expectedStages = [
   'Checkout',
   'Validate Website Files',
+  'SonarQube Analysis',
+  'Quality Gate',
   'Package Website',
   'Archive Artifacts',
   'Publish to Oracle Cloud',
@@ -205,17 +209,23 @@ function stageMeta(name) {
   if (lower.includes('validate')) {
     return {
       title: 'Validation',
-      subtitle: 'File verification',
+      subtitle: 'Jenkins · File verification',
       icon: ShieldRounded,
       description:
         'The pipeline verifies that the required website files are present.',
     };
   }
 
+  if (lower.includes('sonarqube')) {
+    return { title: 'SonarQube Analysis', subtitle: 'Code quality analysis', logo: 'sonarqube', icon: CodeRounded, description: 'SonarQube analyzes the submitted website source files.' };
+  }
+  if (lower.includes('quality gate')) {
+    return { title: 'Quality Gate', subtitle: 'SonarQube quality checks', logo: 'sonarqube', icon: ShieldRounded, description: 'Jenkins waits for the SonarQube quality gate before continuing.' };
+  }
   if (lower.includes('package')) {
     return {
       title: 'Package',
-      subtitle: 'Prepare website',
+      subtitle: 'Jenkins · Prepare website',
       icon: Inventory2Rounded,
       description:
         'Website files are assembled into a deployable static website package.',
@@ -225,7 +235,7 @@ function stageMeta(name) {
   if (lower.includes('archive')) {
     return {
       title: 'Artifacts',
-      subtitle: 'Archive build',
+      subtitle: 'Jenkins · Archive build',
       icon: ArchiveRounded,
       description:
         'Jenkins archives the packaged website as a build artifact.',
@@ -246,7 +256,7 @@ function stageMeta(name) {
   if (lower.includes('post actions')) {
     return {
       title: 'Finalize',
-      subtitle: 'Post-build actions',
+      subtitle: 'Jenkins · Post-build actions',
       icon: TerminalRounded,
       description:
         'Jenkins completes the final pipeline actions and records the build result.',
@@ -349,73 +359,9 @@ function FlowConnector({ from, to }) {
         : '#334155';
 
   return (
-    <Box
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: { xs: '100%', md: 32 },
-        height: { xs: 34, md: 'auto' },
-        flexShrink: 0,
-      }}
-    >
-      <Box
-        sx={{
-          position: 'relative',
-          width: { xs: 2, md: '100%' },
-          height: { xs: 28, md: 2 },
-          bgcolor: color,
-          overflow: 'hidden',
-          boxShadow: complete ? `0 0 8px ${color}60` : 'none',
-
-          '@keyframes horizontalFlow': {
-            '0%': { left: '-40%' },
-            '100%': { left: '100%' },
-          },
-
-          '@keyframes verticalFlow': {
-            '0%': { top: '-40%' },
-            '100%': { top: '100%' },
-          },
-
-          '&::after': running
-            ? {
-                content: '""',
-                position: 'absolute',
-                bgcolor: '#ffffff',
-                width: { xs: '100%', md: '40%' },
-                height: { xs: '40%', md: '100%' },
-                animation: {
-                  xs: 'verticalFlow 1s linear infinite',
-                  md: 'horizontalFlow 1s linear infinite',
-                },
-              }
-            : {},
-
-          '@media (prefers-reduced-motion: reduce)': {
-            '&::after': { animation: 'none' },
-          },
-        }}
-      />
-
-      <ArrowForwardRounded
-        sx={{
-          display: { xs: 'none', md: 'block' },
-          color,
-          fontSize: 15,
-          ml: -1,
-        }}
-      />
-
-      <KeyboardArrowDownRounded
-        sx={{
-          display: { xs: 'block', md: 'none' },
-          position: 'absolute',
-          color,
-          fontSize: 18,
-          mt: 3,
-        }}
-      />
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', height: 30, color }}>
+      <Box sx={{ width: 2, height: 16, bgcolor: color, boxShadow: complete ? `0 0 8px ${color}60` : 'none' }} />
+      <KeyboardArrowDownRounded sx={{ fontSize: 20, mt: -0.8 }} />
     </Box>
   );
 }
@@ -433,9 +379,9 @@ function StageCard({ stage, selected, onClick }) {
       aria-pressed={selected}
       sx={{
         position: 'relative',
-        width: { xs: '100%', md: 155 },
-        minWidth: { md: 155 },
-        minHeight: { xs: 100, md: 185 },
+        width: '100%',
+        minWidth: 0,
+        minHeight: 88,
         flexShrink: 0,
         p: 2,
         borderRadius: 3,
@@ -494,7 +440,7 @@ function StageCard({ stage, selected, onClick }) {
       </Box>
 
       <Stack
-        direction={{ xs: 'row', md: 'column' }}
+        direction="row"
         alignItems="center"
         spacing={1.5}
         sx={{ height: '100%' }}
@@ -505,7 +451,8 @@ function StageCard({ stage, selected, onClick }) {
           sx={{
             flex: 1,
             width: '100%',
-            textAlign: { xs: 'left', md: 'center' },
+            textAlign: 'left',
+            pr: 3,
           }}
         >
           <Typography
@@ -630,20 +577,11 @@ function PipelineFlow({ stages, build }) {
         <Box
           sx={{
             display: 'flex',
-            flexDirection: { xs: 'column', md: 'row' },
-            alignItems: { xs: 'stretch', md: 'center' },
-            overflowX: { md: 'auto' },
+            flexDirection: 'column',
+            alignItems: 'stretch',
+            maxWidth: 640,
+            mx: 'auto',
             py: 1,
-            pb: 2,
-
-            '&::-webkit-scrollbar': {
-              height: 6,
-            },
-
-            '&::-webkit-scrollbar-thumb': {
-              bgcolor: '#334155',
-              borderRadius: 10,
-            },
           }}
         >
           {stages.map((stage, index) => (
@@ -651,11 +589,8 @@ function PipelineFlow({ stages, build }) {
               key={`${stage.name}-${index}`}
               sx={{
                 display: 'flex',
-                flexDirection: {
-                  xs: 'column',
-                  md: 'row',
-                },
-                alignItems: 'center',
+                flexDirection: 'column',
+                alignItems: 'stretch',
                 flexShrink: 0,
               }}
             >
@@ -684,8 +619,8 @@ function PipelineFlow({ stages, build }) {
             mt: 1,
           }}
         >
-          Select a stage to inspect its execution details.
-          Scroll horizontally to explore the full pipeline.
+          Interactive workflow · Select any stage to inspect its execution details.
+          Follow the arrows from top to bottom.
         </Typography>
       </Box>
 
@@ -982,7 +917,10 @@ export default function DeploymentMonitor({
               : 'pending',
         },
 
-        ...expectedStages.map(
+        ...expectedStages.filter((name) =>
+          !['SonarQube Analysis', 'Quality Gate'].includes(name) ||
+          actualStages.some((stage) => ['SonarQube Analysis', 'Quality Gate'].includes(stage.name))
+        ).map(
           (name) =>
             actualStages.find(
               (stage) => stage.name === name
