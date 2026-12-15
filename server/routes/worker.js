@@ -17,6 +17,10 @@ const terminalStatuses = [
     'trigger_failed'
 ];
 
+// ==========================================
+// CLAIM NEXT DEPLOYMENT
+// ==========================================
+
 router.post('/claim', async (req, res) => {
     const { workerId } = req.body || {};
 
@@ -39,8 +43,10 @@ router.post('/claim', async (req, res) => {
                 WHERE commit_sha IS NOT NULL
                   AND (
                     (status = 'committed' AND claim_token IS NULL)
-                    OR (status IN ('committed', 'queued', 'running')
-                        AND lease_expires_at <= NOW())
+                    OR (
+                        status IN ('committed', 'queued', 'running')
+                        AND lease_expires_at <= NOW()
+                    )
                   )
                 ORDER BY (claim_token IS NULL), created_at, id
                 FOR UPDATE SKIP LOCKED
@@ -79,6 +85,10 @@ router.post('/claim', async (req, res) => {
     }
 });
 
+// ==========================================
+// WORKER HEARTBEAT
+// ==========================================
+
 router.post('/:id/heartbeat', async (req, res) => {
     const { claimToken } = req.body || {};
 
@@ -110,6 +120,10 @@ router.post('/:id/heartbeat', async (req, res) => {
     }
 });
 
+// ==========================================
+// UPDATE DEPLOYMENT STATUS AND API RESULTS
+// ==========================================
+
 router.post('/:id/status', async (req, res) => {
     const {
         claimToken,
@@ -117,7 +131,8 @@ router.post('/:id/status', async (req, res) => {
         queueId,
         buildNumber,
         stages,
-        errorMessage
+        errorMessage,
+        executionDetails
     } = req.body || {};
 
     const allowedStatuses = [
@@ -133,13 +148,39 @@ router.post('/:id/status', async (req, res) => {
     }
 
     const safeStages = Array.isArray(stages)
-        ? stages.slice(0, 50).map(stage => ({
-            name: String(stage.name || '').slice(0, 150),
-            status: String(stage.status || '').slice(0, 30),
-            durationMillis:
-                Number(stage.durationMillis) || 0
-        }))
+        ? stages
+            .filter(stage =>
+                stage && typeof stage === 'object'
+            )
+            .slice(0, 50)
+            .map(stage => ({
+                name: String(stage.name || '').slice(0, 150),
+                status: String(stage.status || '').slice(0, 30),
+                durationMillis:
+                    Number(stage.durationMillis) || 0
+            }))
         : null;
+
+    let safeExecutionDetails = null;
+
+    if (
+        executionDetails &&
+        typeof executionDetails === 'object' &&
+        !Array.isArray(executionDetails)
+    ) {
+        const serialized = JSON.stringify({
+    ...(executionDetails.jenkins && {
+        jenkins: executionDetails.jenkins
+    }),
+    ...(executionDetails.sonar && {
+        sonar: executionDetails.sonar
+    })
+});
+
+        if (Buffer.byteLength(serialized, 'utf8') <= 20000) {
+            safeExecutionDetails = serialized;
+        }
+    }
 
     const terminal = terminalStatuses.includes(status);
 
@@ -152,6 +193,9 @@ router.post('/:id/status', async (req, res) => {
                      COALESCE($5, build_number),
                  pipeline_stages =
                      COALESCE($6::jsonb, pipeline_stages),
+                 execution_details =
+    COALESCE(execution_details, '{}'::jsonb)
+    || COALESCE($9::jsonb, '{}'::jsonb),
                  error_message = $7,
                  updated_at = NOW(),
                  finished_at = CASE
@@ -179,7 +223,8 @@ router.post('/:id/status', async (req, res) => {
                 errorMessage
                     ? String(errorMessage).slice(0, 500)
                     : null,
-                terminal
+                terminal,
+                safeExecutionDetails
             ]
         );
 

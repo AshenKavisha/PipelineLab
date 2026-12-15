@@ -1,3 +1,4 @@
+
 function getConfig() {
   const config = {
     url: process.env.JENKINS_URL,
@@ -178,7 +179,18 @@ async function getStages(buildNumber) {
   return (await response.json()).stages || [];
 }
 
+async function getAnalysisReport(buildNumber) {
+  const { job } = getConfig();
+
+  const response = await jenkinsRequest(
+    `/job/${encodeURIComponent(job)}/${buildNumber}/artifact/pipeline-analysis.json`
+  );
+
+  return response.json();
+}
+
 module.exports = {
+  getAnalysisReport,
   findBuild,
   getStages,
   triggerBuild,

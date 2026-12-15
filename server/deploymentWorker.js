@@ -8,7 +8,8 @@ const {
     getQueueStatus,
     getBuildStatus,
     findBuild,
-    getStages
+    getStages,
+    getAnalysisReport
 } = require('./services/jenkins');
 
 const API_URL = process.env.WORKER_API_URL;
@@ -103,6 +104,62 @@ async function heartbeat(job) {
     });
 }
 
+function matchesDeployment(build, job) {
+    const parameters = (build.actions || [])
+        .flatMap(action => action.parameters || []);
+
+    const matches = (name, value) =>
+        parameters.some(parameter =>
+            parameter.name === name &&
+            String(parameter.value) === String(value)
+        );
+
+    return (
+        matches('COMMIT_SHA', job.commit_sha) &&
+        matches('USER_ID', job.user_id) &&
+        matches('TARGET_ENV', 'prod')
+    );
+}
+
+async function collectExecutionDetails(build, job) {
+    const artifactPrefix =
+        `build/websites/prod/user-${job.user_id}/`;
+
+    const executionDetails = {
+        jenkins: {
+            number: build.number,
+            result: build.result,
+            duration: build.duration,
+            artifacts: (build.artifacts || [])
+                .map(artifact => artifact.relativePath)
+                .filter(path =>
+                    typeof path === 'string' &&
+                    path.startsWith(artifactPrefix)
+                )
+        }
+    };
+
+    try {
+        const report = await getAnalysisReport(build.number);
+
+        if (
+            report.commitSha === job.commit_sha &&
+            String(report.userId) === String(job.user_id) &&
+            report.sonar &&
+            typeof report.sonar === 'object'
+        ) {
+            executionDetails.sonar = report.sonar;
+        }
+    } catch {
+        // Older builds may not contain an analysis report.
+        console.warn(
+            `SonarQube report unavailable for build #${build.number}.`
+        );
+    }
+
+    return executionDetails;
+}
+
 async function processDeployment(job) {
     console.log(`Processing deployment #${job.id}`);
 
@@ -117,7 +174,7 @@ async function processDeployment(job) {
     try {
         await heartbeat(job);
 
-        // Never repeat a trigger whose outcome may be uncertain.
+        // Never repeat a trigger with an uncertain outcome.
         if (!queueId && !buildNumber) {
             if (job.recovering) {
                 await updateStatus(job, 'unknown', {
@@ -188,6 +245,19 @@ async function processDeployment(job) {
 
         console.log(`Jenkins build #${buildNumber}`);
 
+        // Confirm the build belongs to this deployment.
+        const initialBuild =
+            await getBuildStatus(buildNumber);
+
+        if (!matchesDeployment(initialBuild, job)) {
+            await updateStatus(job, 'unknown', {
+                errorMessage:
+                    'Jenkins build identity mismatch.'
+            });
+
+            return;
+        }
+
         await updateStatus(job, 'running', {
             queueId,
             buildNumber
@@ -197,7 +267,8 @@ async function processDeployment(job) {
         while (!stopping) {
             await heartbeat(job);
 
-            const build = await getBuildStatus(buildNumber);
+            const build =
+                await getBuildStatus(buildNumber);
 
             let stages;
 
@@ -235,6 +306,20 @@ async function processDeployment(job) {
             const finalStatus =
                 statusMap[build.result] || 'unknown';
 
+            if (!matchesDeployment(build, job)) {
+                await updateStatus(job, 'unknown', {
+                    errorMessage:
+                        'Jenkins build identity mismatch.'
+                });
+
+                return;
+            }
+
+            await heartbeat(job);
+
+            details.executionDetails =
+                await collectExecutionDetails(build, job);
+
             await updateStatus(
                 job,
                 finalStatus,
@@ -254,7 +339,7 @@ async function processDeployment(job) {
         );
 
         // Known builds remain recoverable after lease expiry.
-        // Unknown triggers are never submitted again automatically.
+        // Unknown triggers are never submitted again.
         if (!queueId && !buildNumber && !job.recovering) {
             try {
                 await updateStatus(job, 'unknown', {

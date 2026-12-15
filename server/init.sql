@@ -73,3 +73,18 @@ ON deployments(user_id, created_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_deployments_status
 ON deployments(status);
+
+
+-- ==========================================
+-- DEPLOYMENT WORKER AND EXECUTION DETAILS
+-- ==========================================
+
+ALTER TABLE deployments
+    ADD COLUMN IF NOT EXISTS worker_id TEXT,
+    ADD COLUMN IF NOT EXISTS claim_token UUID,
+    ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS lease_expires_at TIMESTAMPTZ,
+    ADD COLUMN IF NOT EXISTS pipeline_stages
+        JSONB NOT NULL DEFAULT '[]'::jsonb,
+    ADD COLUMN IF NOT EXISTS execution_details
+        JSONB NOT NULL DEFAULT '{}'::jsonb;

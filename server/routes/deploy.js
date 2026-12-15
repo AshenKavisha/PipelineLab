@@ -110,17 +110,26 @@ router.post('/', async (req, res) => {
                 validated.css
             );
 
+            // Store real GitHub execution metadata.
             await pool.query(
                 `UPDATE deployments
                  SET commit_sha = $2,
                      commit_url = $3,
+                     execution_details =
+                         COALESCE(
+                             execution_details,
+                             '{}'::jsonb
+                         ) || $4::jsonb,
                      status = 'committed',
                      updated_at = NOW()
                  WHERE id = $1`,
                 [
                     deploymentId,
                     commit.commitSha,
-                    commit.commitUrl
+                    commit.commitUrl,
+                    JSON.stringify({
+                        github: commit.github
+                    })
                 ]
             );
 
@@ -134,7 +143,7 @@ router.post('/', async (req, res) => {
                 };
             }
 
-            // Existing local direct mode.
+            // Local direct mode.
             let build;
 
             try {
@@ -143,10 +152,10 @@ router.post('/', async (req, res) => {
                     userId
                 );
             } catch (error) {
-                console.error(
-                    'Jenkins trigger error:',
-                    error.message
-                );
+                console.error('Deployment error:', error.message);
+console.error('Error code:', error.cause?.code);
+console.error('Error cause:', error.cause?.message);
+console.error('HTTP status:', error.status);
             }
 
             const status = build?.queueId

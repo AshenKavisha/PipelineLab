@@ -2,7 +2,10 @@
 const express = require('express');
 const pool = require('../db');
 const authenticate = require('../middleware/auth');
-const { getStages } = require('../services/jenkins');
+
+const {
+    getStages
+} = require('../services/jenkins');
 
 const router = express.Router();
 
@@ -10,13 +13,26 @@ const workerMode =
     process.env.DEPLOYMENT_MODE === 'worker';
 
 const publicColumns = `
-    id, user_id, commit_sha, commit_url,
-    queue_id, build_number, status,
-    error_message, created_at, updated_at,
-    finished_at, pipeline_stages
+    id,
+    user_id,
+    commit_sha,
+    commit_url,
+    queue_id,
+    build_number,
+    status,
+    error_message,
+    created_at,
+    updated_at,
+    finished_at,
+    pipeline_stages,
+    execution_details
 `;
 
 router.use(authenticate);
+
+// ==========================================
+// GET USER DEPLOYMENT HISTORY
+// ==========================================
 
 router.get('/', async (req, res) => {
     try {
@@ -29,19 +45,31 @@ router.get('/', async (req, res) => {
             [req.user.userId]
         );
 
-        res.json({ deployments: rows });
+        res.json({
+            deployments: rows
+        });
 
     } catch (error) {
+        console.error(
+            'Deployment history:',
+            error.message
+        );
+
         res.status(500).json({
             error: 'Unable to load deployments.'
         });
     }
 });
 
+// ==========================================
+// GET INDIVIDUAL DEPLOYMENT DETAILS
+// ==========================================
+
 router.get('/:id', async (req, res) => {
     if (
         !/^\d{1,10}$/.test(req.params.id) ||
-        Number(req.params.id) > 2147483647
+        Number(req.params.id) > 2147483647 ||
+        Number(req.params.id) <= 0
     ) {
         return res.status(400).json({
             error: 'Invalid deployment ID.'
@@ -53,7 +81,10 @@ router.get('/:id', async (req, res) => {
             `SELECT ${publicColumns}
              FROM deployments
              WHERE id = $1 AND user_id = $2`,
-            [req.params.id, req.user.userId]
+            [
+                req.params.id,
+                req.user.userId
+            ]
         );
 
         const deployment = rows[0];
@@ -65,8 +96,11 @@ router.get('/:id', async (req, res) => {
         }
 
         let stages = deployment.pipeline_stages || [];
+
         let stagesAvailable = stages.length > 0;
 
+        // Local development mode retrieves stages
+        // directly from Jenkins.
         if (
             !workerMode &&
             deployment.build_number &&
@@ -74,19 +108,31 @@ router.get('/:id', async (req, res) => {
         ) {
             try {
                 stages = (
-                    await getStages(deployment.build_number)
-                ).map(({ name, status, durationMillis }) => ({
+                    await getStages(
+                        deployment.build_number
+                    )
+                ).map(({
+                    name,
+                    status,
+                    durationMillis
+                }) => ({
                     name,
                     status,
                     durationMillis
                 }));
 
-                stagesAvailable = true;
+                stagesAvailable = stages.length > 0;
 
             } catch (error) {
-                console.error('Stage API:', error.message);
+                console.error(
+                    'Stage API:',
+                    error.message
+                );
             }
         }
+
+        // Cloud mode uses stored execution information
+        // collected by the deployment worker.
 
         res.json({
             deployment,
@@ -95,6 +141,11 @@ router.get('/:id', async (req, res) => {
         });
 
     } catch (error) {
+        console.error(
+            'Deployment details:',
+            error.message
+        );
+
         res.status(500).json({
             error: 'Unable to load deployment.'
         });

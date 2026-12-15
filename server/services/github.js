@@ -58,12 +58,13 @@ async function commitWebsite(userId, html, css) {
   }
 
   const { branch } = getConfig();
-  const environment =
-  process.env.DEPLOYMENT_MODE === 'worker'
-    ? 'prod'
-    : 'dev';
 
-const folder = `websites/${environment}/user-${userId}`;
+  const environment =
+    process.env.DEPLOYMENT_MODE === 'worker'
+      ? 'prod'
+      : 'dev';
+
+  const folder = `websites/${environment}/user-${userId}`;
 
   const indexHtml = `<!DOCTYPE html>
 <html lang="en">
@@ -141,7 +142,46 @@ ${html}
     }
   );
 
+  // Retrieve metadata for the exact deployment commit.
+  const { owner, repo } = getConfig();
+
+  let files = null;
+
+  try {
+    const details = await githubRequest(
+      `/commits/${commit.sha}`
+    );
+
+    if (
+      details.sha === commit.sha &&
+      Array.isArray(details.files)
+    ) {
+      files = details.files
+        .filter((file) =>
+          [
+            `${folder}/index.html`,
+            `${folder}/style.css`,
+          ].includes(file.filename)
+        )
+        .map((file) => file.filename);
+    }
+  } catch (error) {
+    // Metadata failure must not prevent deployment.
+    console.warn(
+      'GitHub metadata unavailable:',
+      error.message
+    );
+  }
+
   return {
+    github: {
+      repository: `${owner}/${repo}`,
+      message: commit.message ?? null,
+      branch,
+      timestamp: commit.committer?.date ?? null,
+      files,
+    },
+
     commitSha: commit.sha,
     commitUrl: commit.html_url,
     folder,
